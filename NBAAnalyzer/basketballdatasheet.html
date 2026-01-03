@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>NBA PrizePicks Stats Analyzer</title>
+
+    <style>
+      body {
+        background: #0b0b0b;
+        color: #fff;
+        font-family: Arial, sans-serif;
+        padding: 20px;
+      }
+      h1 {
+        text-align: center;
+        color: #c8102e;
+        margin-bottom: 15px;
+      }
+      textarea {
+        width: 100%;
+        height: 280px;
+        background: #111;
+        color: #fff;
+        border: 1px solid #333;
+        border-radius: 12px;
+        padding: 12px;
+        margin-bottom: 15px;
+      }
+      .analyze-btn {
+        width: 100%;
+        padding: 15px;
+        background: linear-gradient(135deg, #c8102e, #1d428a);
+        color: white;
+        font-size: 16px;
+        font-weight: bold;
+        border: none;
+        border-radius: 12px;
+        cursor: pointer;
+        margin-bottom: 10px;
+      }
+      pre {
+        margin-top: 25px;
+        background: #101010;
+        padding: 20px;
+        border-radius: 14px;
+        white-space: pre-wrap;
+        font-size: 14px;
+      }
+      .player {
+        color: #c8102e;
+        font-size: 22px;
+        font-weight: bold;
+      }
+      .height {
+        font-size: 16px;
+        color: #ccc;
+        margin-top: 5px;
+        margin-bottom: 15px;
+      }
+      .pp-line {
+        color: #aaa;
+        font-size: 13px;
+      }
+      .over {
+        color: #00ff7f;
+        font-weight: bold;
+      }
+      .under {
+        color: #ff4c4c;
+        font-weight: bold;
+      }
+      #downloadBtn {
+        position: fixed;
+        bottom: 20px;
+        right: 20px;
+        padding: 12px 18px;
+        font-size: 14px;
+        font-weight: bold;
+        background: linear-gradient(135deg, #1d428a, #c8102e);
+        color: white;
+        border: none;
+        border-radius: 12px;
+        cursor: pointer;
+        display: none;
+        z-index: 9999;
+        width: auto;
+      }
+    </style>
+  </head>
+
+  <body>
+    <h1>NBA PrizePicks Stats Analyzer</h1>
+
+    <textarea
+      id="input"
+      placeholder="Paste PrizePicks lines + ESPN Game Log together here..."
+    ></textarea>
+    <button class="analyze-btn" onclick="analyze()">Analyze</button>
+
+    <pre id="output"></pre>
+    <button id="downloadBtn" onclick="downloadPDF()">Download Results</button>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+
+    <script>
+      let currentPlayerName = 'NBA_Player'
+
+      function analyze() {
+        const text = document.getElementById('input').value
+        const out = document.getElementById('output')
+        out.innerHTML = ''
+        document.getElementById('downloadBtn').style.display = 'block'
+
+        /* ---------------- PLAYER INFO DETECTION ---------------- */
+        let playerName = 'Unknown Player'
+        let height = 'N/A'
+
+        const linesText = text
+          .split('\n')
+          .map(l => l.trim())
+          .filter(l => l)
+
+        // ✅ Find player name: first line with 2 capitalized words (ignores team)
+        for (let line of linesText) {
+          if (
+            /^[A-Z][A-Z\s]*\s[A-Z][A-Z\s]*$/.test(line) ||
+            /^[A-Z][a-z]+ [A-Z][a-z]+$/.test(line)
+          ) {
+            playerName = line
+            break
+          }
+        }
+
+        // ✅ Find height: look for HT/WT line or "Height" keyword
+        for (let i = 0; i < linesText.length; i++) {
+          const line = linesText[i]
+          if (/HT\/WT/i.test(line) && linesText[i + 1]) {
+            const hw = linesText[i + 1].split(',')[0].trim()
+            if (hw) height = hw
+            break
+          }
+          if (/Height/i.test(line)) {
+            height = line.split(':')[1]?.trim() || 'N/A'
+            break
+          }
+        }
+
+        currentPlayerName = playerName.replace(/\s+/g, '_')
+
+        // ✅ Display Name + Height only
+        out.innerHTML += `<span class="player">${playerName}</span>\n`
+        out.innerHTML += `<div class="height">Height: ${height}</div>\n`
+
+        /* ---------------- PRIZEPICKS LINES ---------------- */
+        const lines = {}
+        linesText.forEach(l => {
+          if (l.includes('-')) {
+            const [stat, val] = l.split('-').map(x => x.trim())
+            if (!isNaN(parseFloat(val)))
+              lines[stat.toUpperCase()] = parseFloat(val)
+          }
+        })
+
+        /* ---------------- GAME LOG PARSING ---------------- */
+        const games = []
+        linesText.forEach(l => {
+          if (l.match(/^\d{1,2}\s+\d+-\d+/)) {
+            const p = l.trim().split(/\s+/)
+            games.push({
+              MIN: +p[0],
+              FGM: +p[1].split('-')[0],
+              FGA: +p[1].split('-')[1],
+              TPM: +p[3].split('-')[0],
+              TPA: +p[3].split('-')[1],
+              FTM: +p[5].split('-')[0],
+              FTA: +p[5].split('-')[1],
+              REB: +p[7],
+              AST: +p[8],
+              PTS: +p[13]
+            })
+          }
+        })
+
+        const last20 = games.slice(0, 20)
+
+        function render(label, key, ppKey) {
+          const vals = last20.map(g => g[key])
+          const line = lines[ppKey] ?? 0
+          const avg = (vals.reduce((a, b) => a + b, 0) / vals.length).toFixed(1)
+          const hits = vals.filter(v => v > line).length
+          const pct = Math.round((hits / vals.length) * 100)
+          const tag = pct >= 60 ? 'OVER' : 'UNDER'
+          const cls = pct >= 60 ? 'over' : 'under'
+
+          out.innerHTML += `
+${label} | ${vals.join(' | ')} |
+[AVG: ${avg} | HIT ${hits}/${
+            vals.length
+          } | <span class="${cls}">${pct}% ${tag}</span>]
+<span class="pp-line">(PrizePicks ${label} Line - ${line})</span>
+`
+        }
+
+        render('MPG', 'MIN', 'MIN')
+        render('Points', 'PTS', 'POINTS')
+        render('Rebounds', 'REB', 'REBOUNDS')
+        render('Assists', 'AST', 'ASSISTS')
+        render('FGM', 'FGM', 'FGM')
+        render('FGA', 'FGA', 'FGA')
+        render('2 Pointers Made', 'FGM', '2PTS MADE')
+        last20.forEach(g => (g.TPA2 = g.FGA - g.TPA))
+        render('2 Pointers Attempted', 'TPA2', '2PTS ATTEMPTED')
+        render('3 Pointers Made', 'TPM', '3PTS MADE')
+        render('3 Pointers Attempted', 'TPA', '3PTS ATTEMPTED')
+        render('FTM', 'FTM', 'FREE THROWS MADE')
+        render('FTA', 'FTA', 'FREE THROWS ATTEMPTED')
+      }
+
+      function downloadPDF() {
+        const element = document.getElementById('output')
+        html2pdf()
+          .set({
+            margin: 10,
+            filename: `${currentPlayerName}_Stats.pdf`,
+            image: { type: 'jpeg', quality: 0.98 },
+            html2canvas: { scale: 2, scrollY: 0 },
+            jsPDF: { unit: 'pt', format: 'a4', orientation: 'portrait' }
+          })
+          .from(element)
+          .save()
+      }
+    </script>
+  </body>
+</html>
+
+
+

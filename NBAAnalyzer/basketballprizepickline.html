@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>NBA PrizePicks Team Analyzer</title>
+    <style>
+      body {
+        background: #0b0b0b;
+        color: #fff;
+        font-family: Arial;
+        padding: 20px;
+      }
+      textarea {
+        width: 100%;
+        min-height: 260px;
+        background: #111;
+        color: #fff;
+        border: 2px solid #1d428a;
+        padding: 10px;
+        border-radius: 8px;
+      }
+      button {
+        margin-top: 10px;
+        padding: 12px;
+        font-size: 16px;
+        background: #1d428a;
+        color: #fff;
+        border: none;
+        border-radius: 6px;
+        cursor: pointer;
+      }
+      button:hover {
+        background: #e03a3e;
+      }
+      .output {
+        margin-top: 25px;
+        white-space: pre-wrap;
+        font-family: monospace;
+      }
+      strong {
+        font-size: 18px;
+      }
+    </style>
+  </head>
+
+  <body>
+    <h1>NBA PrizePicks Team Analyzer</h1>
+
+    <textarea
+      id="input"
+      placeholder="Paste FULL ESPN Player Stats + Shooting Stats here"
+    ></textarea>
+    <button onclick="analyze()">Analyze</button>
+
+    <div id="output" class="output"></div>
+
+    <script>
+      /* ---------- Vegas rounding ---------- */
+      function vegas(v) {
+        return (Math.floor(v) + 0.5).toFixed(1)
+      }
+
+      /* ---------- Analyzer ---------- */
+      function analyze() {
+        const lines = document
+          .getElementById('input')
+          .value.split('\n')
+          .map(l => l.trim())
+          .filter(Boolean)
+
+        const playerNames = []
+        const nameSet = new Set()
+        const playerStats = []
+        const shootingStats = []
+
+        let mode = 'names'
+
+        const invalidNames = new Set([
+          'PLAYER STATS',
+          'NAME',
+          'TOTAL',
+          'SHOOTING STATS'
+        ])
+
+        for (let line of lines) {
+          if (/^GP\s+GS\s+MIN/i.test(line)) {
+            mode = 'playerStats'
+            continue
+          }
+
+          if (/^FGM\s+FGA/i.test(line)) {
+            mode = 'shootingStats'
+            continue
+          }
+
+          if (invalidNames.has(line.toUpperCase())) continue
+
+          if (mode === 'names') {
+            if (!/[A-Za-z]/.test(line)) continue
+
+            const cleanName = line.replace(/\s(G|F|C|SG|PG|SF|PF)$/i, '').trim()
+            if (!cleanName) continue
+            if (nameSet.has(cleanName)) continue
+
+            nameSet.add(cleanName)
+            playerNames.push(cleanName)
+          }
+
+          if (mode === 'playerStats' && /^\d/.test(line)) {
+            playerStats.push(line.split(/\s+/).map(Number))
+          }
+
+          if (mode === 'shootingStats' && /^\d/.test(line)) {
+            shootingStats.push(line.split(/\s+/).map(Number))
+          }
+        }
+
+        let html = 'PRIZEPICKS LINES:\n\n'
+
+        for (let i = 0; i < playerNames.length; i++) {
+          if (!playerStats[i] || !shootingStats[i]) continue
+
+          const name = playerNames[i]
+
+          const [GP, GS, MIN, PTS, OR, DR, REB, AST] = playerStats[i]
+
+          const [FGM, FGA, FGP, TPM, TPA, TPP, FTM, FTA, FTP, TWO_M, TWO_A] =
+            shootingStats[i]
+
+          html += `<strong>${name.toUpperCase()}</strong>\n`
+          html += `POINTS - ${vegas(PTS)}\n`
+          html += `REBOUNDS - ${vegas(REB)}\n`
+          html += `ASSISTS - ${vegas(AST)}\n`
+          html += `FGM - ${vegas(FGM)}\n`
+          html += `FGA - ${vegas(FGA)}\n`
+          html += `2PTS MADE - ${vegas(TWO_M)}\n`
+          html += `2PTS ATTEMPTED - ${vegas(TWO_A)}\n`
+          html += `3PTS MADE - ${vegas(TPM)}\n`
+          html += `3PTS ATTEMPTED - ${vegas(TPA)}\n`
+          html += `FREE THROWS MADE - ${vegas(FTM)}\n`
+          html += `FREE THROWS ATTEMPTED - ${vegas(FTA)}\n\n`
+        }
+
+        document.getElementById('output').innerHTML = html
+      }
+    </script>
+  </body>
+</html>
+
+git config --global user.email "2qgibson@gmail.com"
+

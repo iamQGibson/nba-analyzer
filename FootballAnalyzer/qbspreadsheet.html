@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html>
+  <head>
+    <meta charset="UTF-8" />
+    <title>ESPN PrizePicks Analyzer</title>
+
+    <style>
+      body {
+        background: #0b0b0b;
+        color: #fff;
+        font-family: Arial;
+        padding: 20px;
+      }
+      textarea {
+        width: 100%;
+        height: 260px;
+        background: #111;
+        color: #00ff6a;
+        font-family: monospace;
+        padding: 10px;
+      }
+      button {
+        padding: 12px 25px;
+        font-size: 16px;
+        background: #1e90ff;
+        color: #fff;
+        border: none;
+        margin-top: 10px;
+        cursor: pointer;
+      }
+      .result {
+        white-space: pre-wrap;
+        font-family: monospace;
+        margin-top: 25px;
+      }
+      .over {
+        color: #00ff6a;
+        font-weight: bold;
+      }
+      .under {
+        color: #ff4c4c;
+        font-weight: bold;
+      }
+    </style>
+  </head>
+
+  <body>
+    <h2>🏈 ESPN PrizePicks Analyzer</h2>
+    <textarea id="input" placeholder="Paste ESPN game log here..."></textarea>
+    <button onclick="analyze()">ANALYZE</button>
+    <div id="output" class="result"></div>
+
+    <script>
+      function avg(arr) {
+        return arr.reduce((a, b) => a + b, 0) / arr.length
+      }
+
+      function statBlock(label, arr) {
+        const line = avg(arr)
+        const hits = arr.filter(v => v > line).length
+        const pct = Math.round((hits / arr.length) * 100)
+        const pick = pct >= 60 ? 'OVER' : 'UNDER'
+        const cls = pct >= 60 ? 'over' : 'under'
+
+        return `${label} - ${arr.join(' | ')} |
+PRIZEPICKS LINE - (${line.toFixed(1)}) [HIT ${hits}/${
+          arr.length
+        } ${pct}% | <span class="${cls}">${pick}</span>]
+
+`
+      }
+
+      function analyze() {
+        const raw = document.getElementById('input').value
+        const lines = raw
+          .split('\n')
+          .map(l => l.trim())
+          .filter(Boolean)
+
+        const player = `${lines[0]} ${lines[1]}`.toUpperCase()
+
+        let pos = 'QB'
+        const posLine = lines.find(l =>
+          /Quarterback|Running Back|Wide Receiver|Tight End|Kicker/.test(l)
+        )
+        if (/Running Back/.test(posLine)) pos = 'RB'
+        if (/Wide Receiver|Tight End/.test(posLine)) pos = 'WR'
+        if (/Kicker/.test(posLine)) pos = 'K'
+
+        let headerRegex
+        if (pos === 'QB') headerRegex = /^CMP\s+ATT\s+YDS/
+        if (pos === 'RB') headerRegex = /^CAR\s+YDS\s+AVG/
+        if (pos === 'WR') headerRegex = /^REC\s+TGTS\s+YDS/
+        if (pos === 'K') headerRegex = /^FGM\s+FGA\s+XPM/
+
+        let rows = [],
+          reading = false
+
+        for (const l of lines) {
+          if (headerRegex.test(l)) reading = true
+          if (l.startsWith('Regular Season Stats')) break
+
+          if (reading && /\d+-\d+/.test(l)) {
+            rows.push(l)
+          }
+        }
+
+        if (!rows.length) {
+          document.getElementById('output').innerText =
+            'ERROR: No valid ESPN game rows detected.'
+          return
+        }
+
+        // ✅ FINAL ESPN-SAFE ROW PARSER
+        function parseRow(row) {
+          const parts = row.split(/\s+/)
+          const resultIndex = parts.findIndex(p => /^\d+-\d+$/.test(p))
+          return parts
+            .slice(resultIndex + 1)
+            .map(v => Number(v))
+            .filter(v => !isNaN(v))
+        }
+
+        const data = rows.map(parseRow)
+        let out = `${player} | ${pos}\n\n`
+
+        /* ================= QB ================= */
+        if (pos === 'QB') {
+          out += statBlock(
+            'PASSING YARDS',
+            data.map(r => r[2])
+          )
+          out += statBlock(
+            'PASS COMPLETIONS',
+            data.map(r => r[0])
+          )
+          out += statBlock(
+            'PASSING ATTEMPTS',
+            data.map(r => r[1])
+          )
+          out += statBlock(
+            'LONGEST COMPLETION',
+            data.map(r => r[7])
+          )
+          out += statBlock(
+            'PASSING TDS',
+            data.map(r => r[5])
+          )
+          out += statBlock(
+            'RUSHING YARDS',
+            data.map(r => r[12])
+          )
+          out += statBlock(
+            'RUSHING ATTEMPTS',
+            data.map(r => r[11])
+          )
+          out += statBlock(
+            'LONGEST RUSH',
+            data.map(r => r[15])
+          )
+        }
+
+        /* ================= RB ================= */
+        if (pos === 'RB') {
+          out += statBlock(
+            'RUSHING YARDS',
+            data.map(r => r[1])
+          )
+          out += statBlock(
+            'RUSHING ATTEMPTS',
+            data.map(r => r[0])
+          )
+          out += statBlock(
+            'RUSHING TDS',
+            data.map(r => r[3])
+          )
+          out += statBlock(
+            'LONGEST RUSH',
+            data.map(r => r[4])
+          )
+          out += statBlock(
+            'RECEPTIONS',
+            data.map(r => r[5])
+          )
+          out += statBlock(
+            'RECEIVING YARDS',
+            data.map(r => r[7])
+          )
+        }
+
+        /* ================= WR / TE ================= */
+        if (pos === 'WR') {
+          out += statBlock(
+            'RECEPTIONS',
+            data.map(r => r[0])
+          )
+          out += statBlock(
+            'RECEPTION TARGETS',
+            data.map(r => r[1])
+          )
+          out += statBlock(
+            'RECEIVING YARDS',
+            data.map(r => r[2])
+          )
+          out += statBlock(
+            'RECEIVING TDS',
+            data.map(r => r[4])
+          )
+          out += statBlock(
+            'LONGEST RECEPTION',
+            data.map(r => r[5])
+          )
+        }
+
+        /* ================= K ================= */
+        if (pos === 'K') {
+          out += statBlock(
+            'FIELD GOALS MADE',
+            data.map(r => r[0])
+          )
+          out += statBlock(
+            'FIELD GOALS ATTEMPTED',
+            data.map(r => r[1])
+          )
+          out += statBlock(
+            'EXTRA POINTS MADE',
+            data.map(r => r[2])
+          )
+          out += statBlock(
+            'KICKING POINTS',
+            data.map(r => r[4])
+          )
+        }
+
+        document.getElementById('output').innerHTML = out
+      }
+    </script>
+  </body>
+</html>
+
+
+
